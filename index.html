@@ -13,6 +13,8 @@
     --ui-font:"SF Pro Text","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
   }
   * { box-sizing: border-box; }
+  * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  img { -webkit-user-drag: none; }
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
   body { background:var(--ground); color:var(--ink); font:600 15px/1.55 var(--ui-font); }
   #table { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -166,6 +168,10 @@
   #corner {position:absolute;z-index:2;display:flex;gap:3px;padding:3px;align-items:center;top:max(9px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));background:var(--white);border:0;border-radius:var(--pill);box-shadow:var(--shadow)}
   #corner button {display:flex;align-items:center;justify-content:center;gap:6px;padding:0 11px;min-height:37px;border:0;border-radius:var(--pill);background:none;font-size:13px;font-weight:630}
   #corner .rounded-icon {width:17px;height:17px}
+  #turnPad {position:absolute;z-index:4;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:10px}
+  #turnPad button {width:56px;height:56px;border:0;border-radius:50%;background:var(--white);color:var(--ink);box-shadow:var(--shadow);display:grid;place-items:center;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent}
+  #turnPad button:active {background:var(--hover)}
+  #turnPad .rounded-icon {width:26px;height:26px}
   @media(max-width:600px){#corner button {width:40px;padding:0}#corner button span {display:none}}
   .flying-art {position:fixed;transform-origin:0 0;pointer-events:none;z-index:5;overflow:hidden}
   .flying-art img {display:block;width:100%;height:100%}
@@ -205,6 +211,7 @@
 <section id="table" aria-label="拼图工作区" hidden></section>
 <aside id="reference" data-size="small" aria-label="参考图" hidden><button id="refArt" aria-label="点击切换参考图大小，按住速览" aria-expanded="false"><img alt="完整参考图" draggable="false"></button><button id="refClose" aria-label="收起参考图">×</button></aside>
 <nav id="corner" aria-label="拼图菜单" hidden><button id="menu" aria-label="拼图菜单">菜单</button></nav>
+<div id="turnPad" hidden><button id="turnLeft" aria-label="逆时针旋转所持拼图"></button><button id="turnRight" aria-label="顺时针旋转所持拼图"></button></div>
 <dialog id="options" aria-labelledby="optionTitle"><h2 id="optionTitle"></h2><button class="circle panel-close" data-close aria-label="关闭菜单"></button><div class="choices"></div></dialog>
 <div id="clock" aria-label="本局用时" hidden><span>00:00</span></div><div id="resultTime" role="status" hidden></div>
 <div id="status" role="status" hidden></div>
@@ -1047,6 +1054,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       const w=toWorld(at),offset=piece?v2(piece.mesh.position.x-w.x,piece.mesh.position.y-w.y):null;
       const g={mode:'pending',piece,offset,cx:view.x,cy:view.y,speed:0,last:ev.timeStamp};
       gesture=g;
+      if(piece && ev.pointerType!=='mouse') showTurnPad(piece);
       if(right){
         g.mode='rightPending';
         if(piece){const pos=piece.mesh.position;g.pivot=v2(pos.x,pos.y);g.arm=w.sub(g.pivot);}
@@ -1058,11 +1066,24 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
         }
       },350);
     } else if(contacts.size===2 && gesture.mode!=='drain') {
-      const [first]=contacts.values(),pairState=pair();releaseHeld();
-      if(piece && first.piece?.group===piece.group && hit(first.at)?.group===piece.group) {
-        promote(piece);liftGroup(piece,.24,.12);
-        gesture={mode:'twist',piece,angle:pairState.angle,pivot:toWorld(pairState.mid),turned:0};
-      } else gesture={mode:'pinch',distance:pairState.dist,zoom:view.zoom,anchor:toWorld(pairState.mid)};
+      const [first]=contacts.values(),pairState=pair();
+      const padDeg=(gesture.piece && (gesture.mode==='drag' || gesture.mode==='pending')) ? turnButtonAt(at) : 0;
+      if(padDeg) {
+        const held=gesture.piece;
+        gesture={mode:'btnTurn',piece:held,btnId:ev.pointerId,dir:padDeg};
+        turnStep(held,padDeg);
+        startBtnRepeat(padDeg,held);
+      } else if(!piece && gesture.piece && (gesture.mode==='drag' || gesture.mode==='pending')) {
+        // Holding a piece: a second finger landing on empty ground is a
+        // turn tap, not the start of a pinch zoom.
+        gesture={mode:'tapTurn',piece:gesture.piece,tapId:ev.pointerId,tapTime:ev.timeStamp};
+      } else {
+        releaseHeld();
+        if(piece && first.piece?.group===piece.group && hit(first.at)?.group===piece.group) {
+          promote(piece);liftGroup(piece,.24,.12);
+          gesture={mode:'twist',piece,angle:pairState.angle,pivot:toWorld(pairState.mid),turned:0};
+        } else gesture={mode:'pinch',distance:pairState.dist,zoom:view.zoom,anchor:toWorld(pairState.mid)};
+      }
     } else {releaseHeld();gesture={mode:'drain'};}
   }
   function pointerMove(ev) {
@@ -1121,6 +1142,25 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   function pointerEnd(ev) {
     const f=contacts.get(ev.pointerId);if(!f)return;
     clearHold();
+    if(gesture.mode==='tapTurn' || gesture.mode==='btnTurn') {
+      const g=gesture,wasTap=ev.pointerId===(g.mode==='tapTurn'?g.tapId:g.btnId);
+      contacts.delete(ev.pointerId);
+      if(g.mode==='btnTurn') stopBtnRepeat();
+      if(wasTap) {
+        if(g.mode==='tapTurn' && ev.type==='pointerup' && ev.timeStamp-g.tapTime<250 && f.travel<10 && !busy && !finishing) turnStep(g.piece,TURN_RIGHT_DEG);
+        const rest=[...contacts.values()][0];
+        if(rest) {
+          const w=toWorld(rest.at),c=g.piece.mesh.position;
+          gesture={mode:'drag',piece:g.piece,offset:v2(c.x-w.x,c.y-w.y),cx:view.x,cy:view.y,speed:0,last:ev.timeStamp};
+        } else {gesture={mode:'idle'};hideTurnPad();}
+      } else {
+        releaseHeld();
+        gesture={mode:contacts.size?'drain':'idle'};
+        if(!contacts.size)hideTurnPad();
+        settleView();
+      }
+      save();return;
+    }
     finishTurn();
     if(ev.type==='pointerup') pointerMove(ev);
     clearMagnet();
@@ -1132,16 +1172,21 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       gsap.killTweensOf(g.piece);peel(g,true);
     } else if(ev.type==='pointerup' && g.mode==='pending' && f.piece && f.travel<6 && ev.timeStamp-f.time<200){
       flip(f.piece,f.down);
+    } else if(ev.type==='pointerup' && g.mode==='pending' && !f.piece && f.travel<6 && ev.timeStamp-f.time<250){
+      const now=ev.timeStamp;
+      if(lastTap && now-lastTap.time<350 && Math.hypot(f.down.x-lastTap.x,f.down.y-lastTap.y)<48) {lastTap=null;toggleZoom(f.down);}
+      else lastTap={time:now,x:f.down.x,y:f.down.y};
     } else if(ev.type==='pointerup' && !busy &&
       ((g.mode==='drag' && (g.speed<=680 || ev.timeStamp-g.last>=65)) ||
        (g.mode==='twist' && g.turned>Math.PI/90)) && snap(g.piece)) {
       // The snap tween lowers and aligns the complete moving component.
     } else if(!busy || g.mode==='peeling') releaseHeld();
     contacts.delete(ev.pointerId);gesture={mode:contacts.size?'drain':'idle'};
+    if(!contacts.size)hideTurnPad();
     settleView();save();
   }
   function cancelGesture(){
-    finishTurn();wheelBurst=null;clearHold();clearMagnet();stopPull(gesture);releaseHeld();contacts.clear();gesture={mode:'idle'};settleView();
+    finishTurn();wheelBurst=null;clearHold();clearMagnet();stopPull(gesture);releaseHeld();contacts.clear();gesture={mode:'idle'};hideTurnPad();settleView();
   }
   function flush(){
     cancelGesture();
@@ -1153,7 +1198,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   function dispose(){
     if(closed)return;
     pauseClock();clearInterval(clockTimer);clearInterval(saveFallback);
-    finishTurn();stopPull(gesture);clearHold();clearMagnet();clearTimeout(saveTimer);closed=true;events.abort();cancelAnimationFrame(frame);
+    finishTurn();stopPull(gesture);clearHold();clearMagnet();clearTimeout(saveTimer);closed=true;hideTurnPad();events.abort();cancelAnimationFrame(frame);
     deal.kill();busy?.kill();gsap.killTweensOf(view);
     for(const p of pieces){gsap.killTweensOf(p);p.mesh.geometry.dispose();}
     materials.forEach(m=>m.dispose());artTexture.dispose();backPrint.texture.dispose();seamPaper.dispose();floor.geometry.dispose();floorMaterial.dispose();backPaper.dispose();sun.shadow.dispose();
@@ -1163,7 +1208,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     if(finishing)return;
     pauseClock();clearTimeout(saveTimer);finishing=true;recordTime(art,difficulty,elapsedMs);writeRound(art,difficulty,null,archive);
     $('#resultTime').textContent='拼图完成 · '+durationText(elapsedMs);showSmall($('#resultTime'),true);
-    showSmall($('#clock'),false);referenceUI.reset();showSmall($('#reference'),false);closePanel($('#options'));clearHold();contacts.clear();gesture={mode:'idle'};showSmall($('#corner'),false);
+    showSmall($('#clock'),false);referenceUI.reset();showSmall($('#reference'),false);closePanel($('#options'));clearHold();contacts.clear();gesture={mode:'idle'};hideTurnPad();showSmall($('#corner'),false);
     const q0=pieces[0].mesh.quaternion.clone(),centre=v3();
     for(const p of pieces){gsap.killTweensOf(p);centre.add(p.mesh.position);}
     centre.divideScalar(count);
@@ -1201,6 +1246,62 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
         gesture.offset=v2(centre.x-w.x,centre.y-w.y);
       }
     },onComplete:()=>{stepTurn=null;save();}});
+  }
+  let lastTap=null;
+  function toggleZoom(at){
+    const target=view.zoom<1.4?1.8:1,anchor=toWorld(at);
+    gsap.killTweensOf(view);
+    gsap.to(view,{zoom:target,duration:.3,ease:'power2.out',onUpdate:()=>{
+      const w=toWorld(at);
+      view.x=clamp(view.x+anchor.x-w.x,-limit('x'),limit('x'));
+      view.y=clamp(view.y+anchor.y-w.y,-limit('y'),limit('y'));
+      updateCamera();
+    },onComplete:()=>save()});
+  }
+  // Turn buttons: while one touch holds a piece, a second finger taps a
+  // large fixed button instead of having to land on the piece itself.
+  const turnPad=$('#turnPad');
+  $('#turnLeft').innerHTML='<svg class="rounded-icon" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(24 0) scale(-1 1)"><path d="M20 10a8 8 0 1 0-1 8M20 4v6h-6"/></g></svg>';
+  $('#turnRight').innerHTML='<svg class="rounded-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 8M20 4v6h-6"/></svg>';
+  let turnTarget=null,turnShowTimer=0,turnDelay=0,turnRepeat=0;
+  function showTurnPad(piece){
+    turnTarget=piece;
+    clearTimeout(turnShowTimer);
+    turnShowTimer=setTimeout(()=>{if(turnTarget && turnPad.hidden){turnPad.hidden=false;gsap.fromTo(turnPad,{scale:.8,opacity:0},{scale:1,opacity:1,duration:.18,ease:'back.out(2)',overwrite:true});}},150);
+  }
+  function stopTurnRepeat(){clearTimeout(turnDelay);clearInterval(turnRepeat);turnDelay=turnRepeat=0;}
+  function hideTurnPad(){turnTarget=null;clearTimeout(turnShowTimer);stopTurnRepeat();stopBtnRepeat();turnPad.hidden=true;}
+  function bindTurn(btn,degrees){
+    listen(btn,'pointerdown',ev=>{
+      ev.preventDefault();ev.stopPropagation();
+      const piece=turnTarget;
+      if(!piece || busy || finishing || dealing || ['armed','peeling','twist','pinch'].includes(gesture.mode))return;
+      turnStep(piece,degrees);
+      stopTurnRepeat();
+      turnDelay=setTimeout(()=>{turnRepeat=setInterval(()=>{if(turnTarget && !busy)turnStep(turnTarget,degrees);},150);},400);
+    });
+    for(const type of ['pointerup','pointercancel','pointerleave']) listen(btn,type,stopTurnRepeat);
+    listen(btn,'contextmenu',ev=>ev.preventDefault());
+  }
+  const TURN_LEFT_DEG=-15,TURN_RIGHT_DEG=15;
+  bindTurn($('#turnLeft'),TURN_LEFT_DEG);
+  bindTurn($('#turnRight'),TURN_RIGHT_DEG);
+  // Some browsers deliver a second touch to the element the gesture
+  // started on (the canvas) instead of the button under the finger.
+  // Catch that case by coordinates so the buttons work either way.
+  function turnButtonAt(at){
+    if(turnPad.hidden)return 0;
+    for(const [btn,deg] of [[$('#turnLeft'),TURN_LEFT_DEG],[$('#turnRight'),TURN_RIGHT_DEG]]) {
+      const r=btn.getBoundingClientRect();
+      if(at.x>=r.left && at.x<=r.right && at.y>=r.top && at.y<=r.bottom)return deg;
+    }
+    return 0;
+  }
+  let btnDelay=0,btnRepeat=0;
+  function stopBtnRepeat(){clearTimeout(btnDelay);clearInterval(btnRepeat);btnDelay=btnRepeat=0;}
+  function startBtnRepeat(dir,piece){
+    stopBtnRepeat();
+    btnDelay=setTimeout(()=>{btnRepeat=setInterval(()=>{if(gesture.mode==='btnTurn' && gesture.piece===piece && !busy)turnStep(piece,dir);},150);},400);
   }
   function wheelInput(ev){
     if(table.hidden || document.querySelector('dialog[open]') || finishing || dealing ||
@@ -2428,9 +2529,9 @@ function setupSettings(){
   const help=[
     ['move','移动单片或拼团','单指或左键按住拖动。拖团里任意一片，整团一起移动。'],
     ['flip','翻面','轻点或左键单击，拼片绕最近的边翻面。团中成员会带整团翻面。'],
-    ['rotate','旋转','双指压住同片或同团拧转。电脑用悬停滚轮、右键拖动，或 Q / E（Shift 为 45°）。'],
+    ['rotate','旋转','按住拼图时，点屏幕右下角的旋转按钮（点按 15°，按住连续转）；持片时另一指轻点空地也可转 15°；也可双指压住同片或同团拧转。电脑用悬停滚轮、右键拖动，或 Q / E（Shift 为 45°）。'],
     ['peel','吸附与抠片','慢拖对准凸凹边，松手扣合。长按团中一片再拖可抠出，直接松手会弹到空地；电脑用右键单击。'],
-    ['zoom','平移与缩放','拖动空地平移；双指捏合、空白处滚轮或 Ctrl＋滚轮缩放。'],
+    ['zoom','平移与缩放','拖动空地平移；双指捏合、空白处滚轮或 Ctrl＋滚轮缩放；双击空地可在原始与放大间切换。'],
     ['picture','参考图三档','左上常驻。快速点一下锁定放大，再点或按 × 收起。按住约 0.2 秒居中速览，松手恢复。']
   ];
   $('#help .help-list').innerHTML=help.map(([i,title,body])=>'<li>'+icon(i)+'<div><b>'+title+'</b>'+body+'</div></li>').join('');
@@ -2466,6 +2567,8 @@ async function initGallery(){
   document.addEventListener('pointerup',unlockSound,{capture:true});
   document.addEventListener('click',unlockSound,{capture:true});
   document.addEventListener('contextmenu',e=>e.preventDefault());
+  document.addEventListener('selectstart',e=>e.preventDefault());
+  document.addEventListener('dragstart',e=>e.preventDefault());
   $('#menu').onclick=openMenu;
   referenceUI=setupReference();
   $('#clock').insertAdjacentHTML('afterbegin',icon('clock'));
