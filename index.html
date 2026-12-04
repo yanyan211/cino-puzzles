@@ -327,7 +327,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   const lightCamera=sun.shadow.camera;
   Object.assign(lightCamera,{left:-13,right:13,top:13,bottom:-13,near:.3,far:36});
   lightCamera.updateProjectionMatrix();
-  sun.shadow.mapSize.set(1024,1024); sun.shadow.bias=-.00015;
+  sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-.00015;
   const floorMaterial=new THREE.ShadowMaterial({color:0x404040,opacity:.27});
   // Three's PCF samples the real directional depth map. Estimate blocker
   // distance locally so only elevated pieces acquire a wider penumbra.
@@ -837,7 +837,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     }});
     busy=timeline;
     for(const m of group){gsap.killTweensOf(m);m.flight=timeline;}
-    timeline.timeScale(prefs.reduced?2.15:1);
+    timeline.timeScale(prefs.reduced?2.15:1.6);
     timeline.to(state,{h:1,duration:.10,onUpdate:turn})
       .to(state,{t:1,duration:.42,ease:'sine.inOut',onUpdate:turn})
       .call(()=>{restack();support=Math.max(support,p.base);})
@@ -1101,8 +1101,8 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       const shift=boundedShift(g.piece.group,0,0);translate(g.piece.group,shift);g.pivot.add(shift);
       g.arm=toWorld(f.at).sub(g.pivot);restack();queueSave();return;
     }
-    if(f.travel>=6) clearHold();
-    if((g.mode==='pending' || g.mode==='armed') && f.travel>=6) {
+    if(f.travel>=12) clearHold();
+    if((g.mode==='pending' || g.mode==='armed') && f.travel>=12) {
       if(g.mode==='armed'){
         g.mode='peeling';g.target=toWorld(f.at).add(g.offset);gsap.killTweensOf(g.piece);
         peel(g,false);
@@ -1170,9 +1170,9 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       promote(g.piece);pulse(8);peel(g,true);
     } else if(ev.type==='pointerup' && g.mode==='armed'){
       gsap.killTweensOf(g.piece);peel(g,true);
-    } else if(ev.type==='pointerup' && g.mode==='pending' && f.piece && f.travel<6 && ev.timeStamp-f.time<200){
+    } else if(ev.type==='pointerup' && g.mode==='pending' && f.piece && f.travel<12 && ev.timeStamp-f.time<300){
       flip(f.piece,f.down);
-    } else if(ev.type==='pointerup' && g.mode==='pending' && !f.piece && f.travel<6 && ev.timeStamp-f.time<250){
+    } else if(ev.type==='pointerup' && g.mode==='pending' && !f.piece && f.travel<10 && ev.timeStamp-f.time<300){
       const now=ev.timeStamp;
       if(lastTap && now-lastTap.time<350 && Math.hypot(f.down.x-lastTap.x,f.down.y-lastTap.y)<48) {lastTap=null;toggleZoom(f.down);}
       else lastTap={time:now,x:f.down.x,y:f.down.y};
