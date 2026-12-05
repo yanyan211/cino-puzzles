@@ -540,7 +540,14 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     const thumb=clamp(Math.min(w,h)*.16,52,88);
     const top=Math.max(parseFloat(getComputedStyle($('#reference')).top)||8,
       parseFloat(getComputedStyle($('#corner')).top)||8);
-    return {w:Math.max(1,w-16),h:Math.max(h*.45,h-2*(top+thumb/ratio+4))};
+    // The play area runs from just below the resident reference picture all
+    // the way to the bottom of the screen, so the whole region under the
+    // picture is usable table instead of a smaller box centred mid-screen.
+    const ref=$('#reference').getBoundingClientRect();
+    const estW=w<=700?Math.min(w*.36,(h-76)*ratio):Math.min(Math.max(300,Math.min(w*.24,340)),(h-76)*ratio);
+    const refBottom=ref.height>0?ref.bottom-table.getBoundingClientRect().top:top+estW/ratio+4;
+    const playTop=refBottom+8,playBottom=h-10;
+    return {w:Math.max(1,w-16),h:Math.max(1,playBottom-playTop),cy:(playTop+playBottom)/2};
   }
   const openingSpace=dealSpace();
   const aspect=saved?.aspect ?? clamp(openingSpace.w/openingSpace.h,.42,3.6);
@@ -550,6 +557,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   const dealH=grid.legacy?nominalH:Math.max(2.25,Math.min(nominalH,openingSpace.h/tilePx));
   let worldW=saved?.world?.[0] ?? 1.8*(grid.legacy?dealW:Math.max(nominalW,boardW));
   let worldH=saved?.world?.[1] ?? 1.8*(grid.legacy?dealH:Math.max(nominalH,boardH));
+  let worldCX=0,worldCY=0,worldMigrated=false;
   let viewW=0,viewH=0,scale=1,frame=0,shadowDirty=true;
   const view={x:0,y:0,zoom:1};
   function invalidate(shadows=true) {
@@ -578,19 +586,24 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     applyRenderQuality();renderer.setSize(w,h); updateCamera();
   }
   resize();
+  // The world's centre sits at the play area's centre (below the reference
+  // picture), not at the screen's centre. Older saves stored no centre:
+  // their pieces and view are shifted by the same offset on restore.
+  if(saved?.world?.length>=4){worldCX=saved.world[2];worldCY=saved.world[3];worldMigrated=true;}
+  else {const spaceNow=dealSpace();worldCY=(table.clientHeight/2-spaceNow.cy)/scale;}
   function toWorld(p) {
     const rect=canvas.getBoundingClientRect();
     return v2(view.x+(p.x-rect.left-rect.width/2)/(scale*view.zoom),
       view.y-(p.y-rect.top-rect.height/2)/(scale*view.zoom));
   }
   function onTable(p,r) {
-    p.x=clamp(p.x,-worldW/2+r,worldW/2-r);
-    p.y=clamp(p.y,-worldH/2+r,worldH/2-r); return p;
+    p.x=clamp(p.x,worldCX-worldW/2+r,worldCX+worldW/2-r);
+    p.y=clamp(p.y,worldCY-worldH/2+r,worldCY+worldH/2-r); return p;
   }
   const order=shuffle(pieces.slice()), backs=new Set(shuffle(pieces.slice()).slice(0,Math.round(count*backRatio)));
   // Begin with feasible centres, then repeatedly relocate them in any free
   // space. Even a crowded seed guarantees an exposed grab point on each tile.
-  const spanX=dealW-1.62,spanY=dealH-1.62;
+  const spanX=dealW-1.25,spanY=dealH-1.25;
   let columns=nx,bestSpacing=0;
   for(let n=3;n<=Math.min(18,Math.ceil(count/2));n++) {
     const spacing=Math.min(spanX/(n-1),spanY/(Math.ceil(count/n)-1));
@@ -598,11 +611,11 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   }
   const rows=Math.ceil(count/columns), slots=[];
   for(let y=0;y<rows;y++) for(let x=0;x<columns;x++)
-    slots.push(v2((x/(columns-1)-.5)*spanX,(y/(rows-1)-.5)*spanY));
+    slots.push(v2(worldCX+(x/(columns-1)-.5)*spanX,worldCY+(y/(rows-1)-.5)*spanY));
   const placed=shuffle(slots).slice(0,count);
   for(let pass=0;pass<4;pass++) for(const slot of placed) {
     for(let attempt=0;attempt<90;attempt++) {
-      const point=v2(rand(-spanX/2,spanX/2),rand(-spanY/2,spanY/2));
+      const point=v2(rand(worldCX-spanX/2,worldCX+spanX/2),rand(worldCY-spanY/2,worldCY+spanY/2));
       if(placed.every(other=>other===slot || point.distanceToSquared(other)>dealSpacing**2)) {
         slot.copy(point); break;
       }
@@ -621,7 +634,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     for(const slot of placed)if(!clearsPicture(slot)){
       let best=null,score=-1;
       for(let k=0;k<400;k++){
-        const point=v2(rand(-spanX/2,spanX/2),rand(-spanY/2,spanY/2));
+        const point=v2(rand(worldCX-spanX/2,worldCX+spanX/2),rand(worldCY-spanY/2,worldCY+spanY/2));
         if(!clearsPicture(point))continue;
         const spacing=Math.min(...placed.filter(o=>o!==slot).map(o=>point.distanceToSquared(o)));
         if(spacing>score){best=point;score=spacing;}
@@ -692,7 +705,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     const links=[];
     for(const p of pieces) for(const e of p.edges)
       if(e.mate && p.id<e.mate.piece.id) links.push([p.id,e.index,e.mate.piece.id,e.mate.index]);
-    return {version:1,art,difficulty,seed,aspect,...(grid.legacy?{}:{cols:nx,rows:ny,count,crop:grid.crop}),elapsedMs:elapsed(),cuts:internal.map(e=>[e.template,e.sign]),world:[worldW,worldH],view:{x:clamp(view.x,-limit('x'),limit('x')),y:clamp(view.y,-limit('y'),limit('y')),zoom:view.zoom},
+    return {version:1,art,difficulty,seed,aspect,...(grid.legacy?{}:{cols:nx,rows:ny,count,crop:grid.crop}),elapsedMs:elapsed(),cuts:internal.map(e=>[e.template,e.sign]),world:[worldW,worldH,worldCX,worldCY],view:{x:clamp(view.x,worldCX-limit('x'),worldCX+limit('x')),y:clamp(view.y,worldCY-limit('y'),worldCY+limit('y')),zoom:view.zoom},
       poses:pieces.map(p=>[p.mesh.position.x,p.mesh.position.y,p.rank,...p.mesh.quaternion.toArray()]),links};
   }
   const boardChanged=(a,b)=>a.links.length!==b.links.length ||
@@ -749,6 +762,12 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     for(const [i,j,k,l] of saved.links) connect(pieces[i].edges[j],pieces[k].edges[l]);
     nextRank=Math.max(...pieces.map(p=>p.rank))+1;
     rebuildGroups();Object.assign(view,saved.view);updateCamera();
+    if(!worldMigrated){
+      for(const piece of pieces){piece.mesh.position.x+=worldCX;piece.mesh.position.y+=worldCY;}
+      view.x+=worldCX;view.y+=worldCY;updateCamera();
+      for(const group of groups())translate(group,boundedShift(group,0,0));
+      restack();
+    }
   }
   restack();
   const openingScale=Math.min(.85*viewW/boardW,.85*viewH/boardH,1);
@@ -830,7 +849,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   function boundedShift(group,dx,dy) {
     const b=footprintBounds(group);
     worldW=Math.max(worldW,b.right-b.left+.1);worldH=Math.max(worldH,b.top-b.bottom+.1);
-    return v2(clamp(dx,-worldW/2-b.left,worldW/2-b.right),clamp(dy,-worldH/2-b.bottom,worldH/2-b.top));
+    return v2(clamp(dx,worldCX-worldW/2-b.left,worldCX+worldW/2-b.right),clamp(dy,worldCY-worldH/2-b.bottom,worldCY+worldH/2-b.top));
   }
   function translate(group,delta) {
     for(const p of group) {p.mesh.position.x+=delta.x;p.mesh.position.y+=delta.y;}
@@ -989,8 +1008,8 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       connect(a,b);rebuildGroups();closeSeams(p.group);
       for(const member of p.group)member.rank=rank;
       const bounds=footprintBounds(p.group);
-      worldW=Math.max(worldW,2*Math.max(-bounds.left,bounds.right));
-      worldH=Math.max(worldH,2*Math.max(-bounds.bottom,bounds.top));
+      worldW=Math.max(worldW,2*Math.max(bounds.right-worldCX,worldCX-bounds.left));
+      worldH=Math.max(worldH,2*Math.max(bounds.top-worldCY,worldCY-bounds.bottom));
       restack();
       busy=null;save();
       if(complete())celebrate();
@@ -1005,7 +1024,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       const steps=Math.ceil(tau*r/.12);
       for(let i=0;i<steps;i++){
         const a=tau*i/steps,d=start.clone().add(v2(Math.cos(a)*r,Math.sin(a)*r));
-        if(Math.abs(d.x)+p.radius>worldW/2 || Math.abs(d.y)+p.radius>worldH/2) continue;
+        if(Math.abs(d.x-worldCX)+p.radius>worldW/2 || Math.abs(d.y-worldCY)+p.radius>worldH/2) continue;
         if(pieces.every(o=>o===p || (o.mesh.position.x-d.x)**2+(o.mesh.position.y-d.y)**2>(o.radius+p.radius+.035)**2))return d;
       }
     }
@@ -1042,7 +1061,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     return excess?Math.sign(value)*(max+.58*(1-Math.exp(-excess/.95))):value;
   }
   function settleView() {
-    const x=clamp(view.x,-limit('x'),limit('x')),y=clamp(view.y,-limit('y'),limit('y'));
+    const x=clamp(view.x,worldCX-limit('x'),worldCX+limit('x')),y=clamp(view.y,worldCY-limit('y'),worldCY+limit('y'));
     if(x!==view.x || y!==view.y) gsap.to(view,{x,y,duration:.36,ease:'back.out(1.15)',onUpdate:updateCamera});
   }
 
@@ -1224,8 +1243,8 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     } else if(g.mode==='peeling') {
       g.target=toWorld(f.at).add(g.offset);if(g.ready)movePiece(g.piece,g.target);
     } else if(g.mode==='pan'){
-      view.x=rubber(g.cx-(f.at.x-f.down.x)/(scale*view.zoom),limit('x'));
-      view.y=rubber(g.cy+(f.at.y-f.down.y)/(scale*view.zoom),limit('y'));updateCamera();queueSave();
+      view.x=worldCX+rubber(g.cx-(f.at.x-f.down.x)/(scale*view.zoom)-worldCX,limit('x'));
+      view.y=worldCY+rubber(g.cy+(f.at.y-f.down.y)/(scale*view.zoom)-worldCY,limit('y'));updateCamera();queueSave();
     } else if(g.mode==='twist'){
       const angle=pair().angle;
       const turn=Math.atan2(Math.sin(angle-g.angle),Math.cos(angle-g.angle));
@@ -1247,7 +1266,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     } else if(g.mode==='pinch'){
       const current=pair();view.zoom=clamp(g.zoom*current.dist/g.distance,.25,2.5);
       const w=toWorld(current.mid);
-      view.x=rubber(view.x+g.anchor.x-w.x,limit('x'));view.y=rubber(view.y+g.anchor.y-w.y,limit('y'));
+      view.x=worldCX+rubber(view.x+g.anchor.x-w.x-worldCX,limit('x'));view.y=worldCY+rubber(view.y+g.anchor.y-w.y-worldCY,limit('y'));
       updateCamera();queueSave();
     }
   }
@@ -1336,7 +1355,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     cancelGesture();
     if(dealing)deal.progress(1);
     if(busy && !finishing)busy.progress(1);
-    if(!finishing){gsap.killTweensOf(view);view.x=clamp(view.x,-limit('x'),limit('x'));view.y=clamp(view.y,-limit('y'),limit('y'));updateCamera();snapshot();return commitSave();}
+    if(!finishing){gsap.killTweensOf(view);view.x=clamp(view.x,worldCX-limit('x'),worldCX+limit('x'));view.y=clamp(view.y,worldCY-limit('y'),worldCY+limit('y'));updateCamera();snapshot();return commitSave();}
     return false;
   }
   function dispose(){
@@ -1397,8 +1416,8 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     gsap.killTweensOf(view);
     gsap.to(view,{zoom:target,duration:.3,ease:'power2.out',onUpdate:()=>{
       const w=toWorld(at);
-      view.x=clamp(view.x+anchor.x-w.x,-limit('x'),limit('x'));
-      view.y=clamp(view.y+anchor.y-w.y,-limit('y'),limit('y'));
+      view.x=clamp(view.x+anchor.x-w.x,worldCX-limit('x'),worldCX+limit('x'));
+      view.y=clamp(view.y+anchor.y-w.y,worldCY-limit('y'),worldCY+limit('y'));
       updateCamera();
     },onComplete:()=>save()});
   }
@@ -1413,8 +1432,8 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     const zoom=clamp(Math.min(viewW/bw,viewH/bh)*.96,.25,1.6);
     const limAt=(axis,z)=>Math.max(0,((axis==='x'?worldW:worldH)-(axis==='x'?viewW:viewH)/z)/2);
     gsap.killTweensOf(view);
-    gsap.to(view,{x:clamp((minX+maxX)/2,-limAt('x',zoom),limAt('x',zoom)),
-      y:clamp((minY+maxY)/2,-limAt('y',zoom),limAt('y',zoom)),zoom,
+    gsap.to(view,{x:clamp((minX+maxX)/2,worldCX-limAt('x',zoom),worldCX+limAt('x',zoom)),
+      y:clamp((minY+maxY)/2,worldCY-limAt('y',zoom),worldCY+limAt('y',zoom)),zoom,
       duration:.55,ease:'power3.out',onUpdate:updateCamera,onComplete:()=>save()});
   }
   // Turn buttons: while one touch holds a piece, a second finger taps a
@@ -1497,8 +1516,8 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     }else{
       gsap.killTweensOf(view);
       const anchor=toWorld(at);view.zoom=clamp(view.zoom*Math.exp(-clamp(pixels,-320,320)*.0018),.25,2.5);
-      const w=toWorld(at);view.x=clamp(view.x+anchor.x-w.x,-limit('x'),limit('x'));
-      view.y=clamp(view.y+anchor.y-w.y,-limit('y'),limit('y'));updateCamera();queueSave();
+      const w=toWorld(at);view.x=clamp(view.x+anchor.x-w.x,worldCX-limit('x'),worldCX+limit('x'));
+      view.y=clamp(view.y+anchor.y-w.y,worldCY-limit('y'),worldCY+limit('y'));updateCamera();queueSave();
     }
   }
   function keyboardTurn(ev){
@@ -1923,7 +1942,7 @@ function validateRound(s,id,level){
   if(!s || s.version!==1 || !validId(id) || s.art!==id || s.difficulty!==level || !validLevel(level))return null;
   if(s.elapsedMs!==undefined && (!Number.isSafeInteger(s.elapsedMs)||s.elapsedMs<0))return null;
   if(s.view!==undefined && (!s.view || ![s.view.x,s.view.y,s.view.zoom].every(Number.isFinite)||s.view.zoom<.25||s.view.zoom>2.5))return null;
-  if(s.world!==undefined && (!Array.isArray(s.world)||s.world.length!==2||!s.world.every(v=>Number.isFinite(v)&&v>0)))return null;
+  if(s.world!==undefined && (!Array.isArray(s.world)||(s.world.length!==2&&s.world.length!==4)||!(s.world[0]>0&&s.world[1]>0)||!s.world.every(Number.isFinite)))return null;
   if(!Array.isArray(s.poses))return null;
   const hasGrid=['cols','rows','count','crop'].some(k=>Object.hasOwn(s,k));
   if(hasGrid){
