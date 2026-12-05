@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#f4f4f4">
 <title>Cino Puzzles</title>
 <style>
@@ -1286,6 +1286,19 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   const TURN_LEFT_DEG=15,TURN_RIGHT_DEG=-15;
   bindTurn($('#turnLeft'),TURN_LEFT_DEG);
   bindTurn($('#turnRight'),TURN_RIGHT_DEG);
+  // The browser must never zoom the page itself (double-tap on the turn
+  // buttons did): the only zoom is the game's own camera. iOS Safari on
+  // older versions ignores touch-action, hence the explicit guards.
+  document.addEventListener('gesturestart',ev=>ev.preventDefault());
+  let lastTouchEnd=0;
+  for(const el of [$('#table'),$('#turnPad')]) {
+    el.addEventListener('touchend',ev=>{
+      const now=ev.timeStamp;
+      if(now-lastTouchEnd<350) ev.preventDefault();
+      lastTouchEnd=now;
+    },{passive:false});
+    el.addEventListener('dblclick',ev=>ev.preventDefault());
+  }
   // Some browsers deliver a second touch to the element the gesture
   // started on (the canvas) instead of the button under the finger.
   // Catch that case by coordinates so the buttons work either way.
