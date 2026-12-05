@@ -34,6 +34,11 @@
   .lib-plus {display:grid;place-items:center;background:transparent;border:1.5px dashed rgba(0,0,0,.35);color:var(--ink)}
   .lib-plus svg {width:26px;height:26px}
   #finishBar {position:absolute;left:50%;translate:-50% 0;bottom:84px;z-index:5;display:flex;gap:8px}
+  #saveSheet {position:fixed;inset:0;z-index:40;background:rgba(24,24,24,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px}
+  #saveSheet[hidden] {display:none}
+  #saveSheet img {max-width:86vw;max-height:68dvh;border-radius:14px;box-shadow:var(--shadow)}
+  #saveSheet p {color:#fff;font-size:15px;margin:0;text-align:center}
+  #saveSheetClose {border:0;border-radius:var(--pill);background:var(--white);color:var(--ink);padding:10px 26px;font:inherit;font-size:14px;font-weight:630;cursor:pointer}
   #finishBar button {border:0;border-radius:var(--pill);background:var(--white);color:var(--ink);box-shadow:var(--shadow);padding:10px 18px;font:inherit;font-size:14px;font-weight:630;cursor:pointer}
   #notice { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #f6f4ef; color: var(--ink); text-align: center; transition: opacity .35s ease; padding: 24px; }
   #notice .boot-title { font-size: 15px; letter-spacing: .35em; font-weight: 600; text-indent: .35em; }
@@ -245,6 +250,7 @@
 <div id="turnPad" hidden><button id="turnLeft" aria-label="逆时针旋转所持拼图"></button><button id="turnRight" aria-label="顺时针旋转所持拼图"></button></div>
 <dialog id="options" aria-labelledby="optionTitle"><h2 id="optionTitle"></h2><button class="circle panel-close" data-close aria-label="关闭菜单"></button><div class="choices"></div></dialog>
 <div id="clock" aria-label="本局用时" hidden><span>00:00</span></div><div id="resultTime" role="status" hidden></div><div id="finishBar" hidden><button type="button" id="finishSave">保存图片</button><button type="button" id="finishHome">返回主页</button></div>
+<div id="saveSheet" hidden><img id="saveSheetImg" alt="完成的拼图原图"><p>长按图片，选择「存储到照片」即可存入相册</p><button type="button" id="saveSheetClose">完成</button></div>
 <div id="status" role="status" hidden></div>
 
 <script src="three.min.js"></script>
@@ -1367,6 +1373,43 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     materials.forEach(m=>m.dispose());artTexture.dispose();backPrint.texture.dispose();seamPaper.dispose();floor.geometry.dispose();floorMaterial.dispose();backPaper.dispose();sun.shadow.dispose();
     renderer.renderLists.dispose();
   }
+  // Render the assembled board exactly as the player sees it (their seam
+  // mode included) by pointing the orthographic camera straight at it at
+  // picture resolution, then put the live view back. Pixels are read back
+  // synchronously from a render target: a plain toBlob on the live canvas
+  // races the game loop and can capture an unrelated frame.
+  async function renderFinishBlob(){
+    const img=artwork.image||artwork;
+    const natW=img.naturalWidth||img.width||1600,natH=img.naturalHeight||img.height||1600;
+    const k=Math.min(1,2048/Math.max(natW,natH));
+    const W=Math.max(2,Math.round(natW*k/2)*2),H=Math.max(2,Math.round(natH*k/2)*2);
+    const prevPR=renderer.getPixelRatio(),haloWas=halo.visible,prevBg=scene.background;
+    halo.visible=false;
+    // The live canvas is transparent (the page's ground colour shows
+    // through the seam gaps); give the saved render that same ground so
+    // the gaps do not come out black.
+    scene.background=new THREE.Color(0xF4F4F4);
+    renderer.setPixelRatio(1);
+    camera.left=-boardW/2;camera.right=boardW/2;camera.top=boardH/2;camera.bottom=-boardH/2;
+    camera.zoom=1;camera.position.set(0,0,30);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    renderer.shadowMap.needsUpdate=true;
+    const rt=new THREE.WebGLRenderTarget(W,H);
+    // Without this the target receives linear values and the saved picture
+    // comes out darker and oversaturated; the screen path encodes to sRGB.
+    rt.texture.colorSpace=THREE.SRGBColorSpace;
+    renderer.setRenderTarget(rt);
+    renderer.render(scene,camera);
+    const buf=new Uint8Array(W*H*4);
+    renderer.readRenderTargetPixels(rt,0,0,W,H,buf);
+    renderer.setRenderTarget(null);
+    rt.dispose();
+    renderer.setPixelRatio(prevPR);halo.visible=haloWas;scene.background=prevBg;resize();
+    const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+    const ctx=cv.getContext('2d'),idata=ctx.createImageData(W,H),row=W*4;
+    for(let y=0;y<H;y++)idata.data.set(buf.subarray((H-1-y)*row,(H-y)*row),y*row);
+    ctx.putImageData(idata,0,0);
+    return new Promise(r=>cv.toBlob(r,'image/jpeg',.92));
+  }
   function celebrate(){
     if(finishing)return;
     pauseClock();clearTimeout(saveTimer);finishing=true;recordTime(art,difficulty,elapsedMs);writeRound(art,difficulty,null,archive);
@@ -1387,7 +1430,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       }
       view.x=oldView.x*(1-t);view.y=oldView.y*(1-t);view.zoom=oldView.zoom+(zoom-oldView.zoom)*t;
       updateCamera();invalidate();
-    }}).call(()=>showFinished(art,imageRect(zoom),artwork.src));
+    }}).call(()=>showFinished(art,imageRect(zoom),artwork.src,renderFinishBlob));
   }
   let mouseAt=null,wheelBurst=null,stepTurn=null;
   function finishTurn(){if(stepTurn)stepTurn.tween.progress(1);}
@@ -2242,7 +2285,7 @@ function homePage(completed=false){
   gallery.session=null;referenceUI.reset();storeData('active',null);
   table.hidden=true;showSmall($('#clock'),false);showSmall($('#resultTime'),false);showSmall($('#corner'),false);showSmall($('#reference'),false);$('#home').hidden=false;carouselUI.centre(s?.art ?? lastArt());marks();
 }
-function showFinished(id,from,src){
+function showFinished(id,from,src,render){
   const node=flying(id,from,src),picture=node.querySelector('img');picture.style.opacity=0;
   const shine=document.createElement('i');shine.className='glint';node.append(shine);
   gallery.transition=true;
@@ -2262,7 +2305,7 @@ function showFinished(id,from,src){
   gsap.timeline().to(shine,{left:'130%',duration:.78,ease:'sine.inOut'},.12).call(()=>{
     if(!seamed)picture.style.opacity=1;
     storeData('completed'+id,true);
-    finishAction={id,src,flyHome};showSmall($('#finishBar'),true,.15);
+    finishAction={id,src,render,flyHome};showSmall($('#finishBar'),true,.15);
   });
 }
 function openMenu(){
@@ -2866,14 +2909,36 @@ async function initGallery(){
   $('#frameAll').onclick=()=>gallery.session?.frameAll();
   $('#gridButton').innerHTML=icon('grid');
   $('#gridButton').onclick=()=>{if(!gallery.transition){buildLibrary();showPanel($('#library'));}};
+  let saveSheetUrl=null;
+  $('#saveSheetClose').onclick=()=>{$('#saveSheet').hidden=true;
+    if(saveSheetUrl){URL.revokeObjectURL(saveSheetUrl);saveSheetUrl=null;}};
   $('#finishSave').onclick=async()=>{
     if(!finishAction)return;
+    const name=finishAction.id>=customArtId?'cino-puzzles-custom.jpg':'cino-puzzles-'+(finishAction.id+1)+'.jpg';
     try{
-      const blob=await (await fetch(finishAction.src)).blob();
+      // The saved picture follows the player's seam mode: real/faint seams
+      // save a render of the finished board itself; seamless saves the
+      // clean original picture.
+      const blob=(prefs.seams!=='none'&&finishAction.render)?await finishAction.render()
+        :await (await fetch(finishAction.src)).blob();
+      if(!blob)throw new Error('save');
+      const file=new File([blob],name,{type:blob.type||'image/jpeg'});
+      // A browser download never reaches the photo album on a phone: iOS
+      // files it under Files/Downloads and in-app browsers swallow it
+      // entirely. The system share sheet has a "save image" entry that
+      // lands in the album, so it is the primary route on mobile.
+      if(navigator.canShare?.({files:[file]})){
+        try{await navigator.share({files:[file]});return;}
+        catch(err){if(err?.name==='AbortError')return;}
+      }
+      if(matchMedia('(pointer:coarse)').matches){
+        if(saveSheetUrl)URL.revokeObjectURL(saveSheetUrl);
+        saveSheetUrl=URL.createObjectURL(blob);
+        $('#saveSheetImg').src=saveSheetUrl;$('#saveSheet').hidden=false;return;
+      }
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-      a.download=finishAction.id>=customArtId?'cino-puzzles-custom.jpg':'cino-puzzles-'+(finishAction.id+1)+'.jpg';
-      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-      message('图片已保存');
+      a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+      message('已下载，请到下载文件夹查看');
     }catch{message('未能保存，请截图留念');}
   };
   $('#finishHome').onclick=()=>{const f=finishAction;finishAction=null;f?.flyHome();};
