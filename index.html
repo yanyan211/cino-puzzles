@@ -2496,12 +2496,15 @@ function showSmall(node,visible,delay=0){
 }
 function placeClock(){
   const chip=$('#clock'),ref=$('#reference'),corner=$('#corner');
-  // Offsets ignore GSAP's temporary visual scale.
-  const centre=innerWidth/2,half=(chip.offsetWidth||90)/2+10;
-  const refEdge=ref.offsetLeft+ref.offsetWidth,buttons=corner.offsetLeft||innerWidth;
-  const clear=centre-half>=refEdge && centre+half<=buttons;
-  chip.style.left='calc(50% - '+(half-10)+'px)';
-  chip.style.top=(clear?Math.max(10,corner.offsetTop):Math.min(innerHeight-42,ref.offsetTop+ref.offsetHeight+12))+'px';
+  // The clock keeps its top aligned with the reference picture and the
+  // corner bar: it sits right of the picture, follows it when the picture
+  // grows, and docks against the corner bar when space runs out.
+  const rr=ref.getBoundingClientRect(),cr=corner.getBoundingClientRect();
+  const w=chip.offsetWidth||100;
+  let left=rr.right+8;
+  if(left+w>cr.left-6)left=Math.max(8,cr.left-w-6);
+  chip.style.left=left+'px';
+  chip.style.top=Math.max(10,rr.top)+'px';
 }
 const uiMedia=matchMedia('(max-width:600px)');
 function quietUI(){return prefs.reduced||matchMedia('(prefers-reduced-motion:reduce)').matches;}
