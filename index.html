@@ -802,8 +802,16 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     // All selectable pieces are flat. Project to their mid-plane, including
     // their actual mirrored orientation when the cardboard side is showing.
     const local=m.worldToLocal(v3(w.x,w.y,m.position.z)), p=v2(local.x,local.y);
+    // Left/right flips only, as seen on screen: of the piece's four edges,
+    // only the pair whose direction is closest to the screen's vertical may
+    // be the hinge (the piece may lie rotated, so this is judged in world
+    // space, not by the piece's own sides).
+    const verticalPair=piece.edges.map(e=>{
+      const d=v3(e.end.x-e.start.x,e.end.y-e.start.y,0).applyQuaternion(m.quaternion);
+      return {e,v:Math.abs(d.y)/(Math.hypot(d.x,d.y)||1)};
+    }).sort((a,b)=>b.v-a.v).slice(0,2).map(o=>o.e);
     let best=null,dist=Infinity;
-    for(const e of piece.edges) {
+    for(const e of verticalPair) {
       for(let i=1;i<e.samples.length;i++) {
         const d=nearestPoint(p,e.samples[i-1],e.samples[i]).distanceToSquared(p);
         if(d<dist) { dist=d; best=e; }
@@ -1139,7 +1147,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       const g={mode:'pending',piece,offset,cx:view.x,cy:view.y,speed:0,last:ev.timeStamp};
       gesture=g;
       if(piece && ev.pointerType!=='mouse') showTurnPad(piece);
-      if(piece)showHint('Grab','轻点拼片翻面 · 按住时点右下角按钮旋转');
+      if(piece)showHint('Grab','轻点拼片左右翻面 · 双击选中后双指旋转');
       if(right){
         g.mode='rightPending';
         if(piece){const pos=piece.mesh.position;g.pivot=v2(pos.x,pos.y);g.arm=w.sub(g.pivot);}
@@ -2788,11 +2796,11 @@ function setupSettings(){
   $('#qualityHint').hidden=!((navigator.deviceMemory??8)<=4 || (navigator.hardwareConcurrency??8)<=4);
   const help=[
     ['move','移动单片或拼团','单指或左键按住拖动。拖团里任意一片，整团一起移动。'],
-    ['flip','翻面','轻点或左键单击，拼片绕最近的边翻面。团中成员会带整团翻面。'],
-    ['rotate','旋转','按住拼图时，点屏幕右下角的旋转按钮（点按 15°，按住连续转）；持片时另一指轻点空地也可转 15°；也可双指压住同片或同团拧转。电脑用悬停滚轮、右键拖动，或 Q / E（Shift 为 45°）。'],
+    ['flip','翻面','轻点或左键单击，拼片向左或向右翻面（只绕左右两边）。团中成员会带整团翻面。'],
+    ['rotate','旋转','双击拼片选中它（周围会泛光），双指在屏幕任意位置拧动即可旋转，点任意处结束；按住拼片时也可点右下角的旋转按钮（点按 15°，按住连续转）；双指压住同片或同团也能拧转。电脑用悬停滚轮、右键拖动，或 Q / E（Shift 为 45°）。'],
     ['peel','吸附与抠片','慢拖对准凸凹边，松手扣合。长按团中一片再拖可抠出，直接松手会弹到空地；电脑用右键单击。'],
     ['zoom','平移与缩放','拖动空地平移；双指捏合、空白处滚轮或 Ctrl＋滚轮缩放；双击空地可在原始与放大间切换；点右上角全景按钮，一次看全所有拼片。'],
-    ['picture','参考图三档','左上常驻。快速点一下锁定放大，再点或按 × 收起。按住约 0.2 秒居中速览，松手恢复。']
+    ['picture','参考图三档','左上常驻。快速点一下锁定放大，再点一下收起。按住约 0.2 秒居中速览，松手恢复。']
   ];
   $('#help .help-list').innerHTML=help.map(([i,title,body])=>'<li>'+icon(i)+'<div><b>'+title+'</b>'+body+'</div></li>').join('');
   $('#helpButton').onclick=()=>{
