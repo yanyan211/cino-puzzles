@@ -377,6 +377,16 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   };
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),floorMaterial);
   floor.receiveShadow=true; scene.add(floor);
+  // Selection glow: a soft radial halo that sits on the floor under the
+  // selected group and follows it, so the player can see what is selected.
+  const haloCanvas=document.createElement('canvas');haloCanvas.width=haloCanvas.height=128;
+  const haloCtx=haloCanvas.getContext('2d');
+  const haloGrad=haloCtx.createRadialGradient(64,64,4,64,64,64);
+  haloGrad.addColorStop(0,'rgba(255,255,255,.9)');haloGrad.addColorStop(.55,'rgba(255,255,255,.38)');haloGrad.addColorStop(1,'rgba(255,255,255,0)');
+  haloCtx.fillStyle=haloGrad;haloCtx.fillRect(0,0,128,128);
+  const halo=new THREE.Mesh(new THREE.PlaneGeometry(1,1),
+    new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(haloCanvas),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));
+  halo.position.z=.012;halo.visible=false;scene.add(halo);
   const backPaper=new THREE.CanvasTexture(paper([189,180,162],13));
   backPaper.wrapS=backPaper.wrapT=THREE.RepeatWrapping;
   backPaper.repeat.set(7,7); backPaper.colorSpace=THREE.SRGBColorSpace;
@@ -550,6 +560,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   renderer.shadowMap.autoUpdate=false;
   function render() {
     frame=0;
+    if(selected)layoutHalo();
     renderer.shadowMap.needsUpdate=shadowDirty;
     renderer.render(scene,camera); shadowDirty=false;
   }
@@ -1029,7 +1040,21 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
 
   const contacts=new Map();
   let gesture={mode:'idle'};
-  let selected=null,lastPieceTap=null;
+  let selected=null,pendingFlip=null,haloPulse=null;
+  function layoutHalo(){
+    if(!selected)return;
+    const c=groupCentre(selected.group);
+    let r=0;for(const m of selected.group)r=Math.max(r,Math.hypot(m.mesh.position.x-c.x,m.mesh.position.y-c.y));
+    r+=Math.max(cellW,cellH)*1.05;
+    halo.position.set(c.x,c.y,halo.position.z);halo.scale.set(r*2,r*2,1);
+  }
+  function firePendingFlip(){
+    if(!pendingFlip)return;
+    clearTimeout(pendingFlip.timer);
+    const pending=pendingFlip;pendingFlip=null;
+    if(selected && pending.piece.group!==selected.group)deselect();
+    flip(pending.piece,pending.at);
+  }
   function groupCentre(group){
     const c=v2(0,0);for(const m of group)c.add(v2(m.mesh.position.x,m.mesh.position.y));
     return c.divideScalar(group.length);
@@ -1038,6 +1063,10 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     if(selected && selected.group===piece.group){deselect();return;}
     deselect();
     selected=piece;promote(piece);liftGroup(piece,.18,.15);pulse(10);
+    layoutHalo();halo.visible=true;
+    gsap.to(halo.material,{opacity:.55,duration:.25,overwrite:'auto',onUpdate:()=>invalidate(false)});
+    haloPulse?.kill();
+    haloPulse=gsap.to(halo.material,{opacity:.34,duration:1.15,ease:'sine.inOut',yoyo:true,repeat:-1,delay:.3,onUpdate:()=>invalidate(false)});
     turnTarget=piece;clearTimeout(turnShowTimer);
     if(turnPad.hidden){turnPad.hidden=false;gsap.fromTo(turnPad,{scale:.8,opacity:0},{scale:1,opacity:1,duration:.18,ease:'back.out(2)',overwrite:true});}
     showHint('Select','已选中：双指在任意位置旋转 · 点任意处结束');
@@ -1045,6 +1074,9 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   function deselect(){
     if(!selected)return;
     const piece=selected;selected=null;liftGroup(piece,0,.13);
+    haloPulse?.kill();haloPulse=null;
+    gsap.to(halo.material,{opacity:0,duration:.2,overwrite:'auto',onUpdate:()=>invalidate(false),
+      onComplete:()=>{if(!selected){halo.visible=false;invalidate(false);}}});
     if(turnTarget===piece){turnTarget=null;turnPad.hidden=true;}
   }
   function pair() {
@@ -1119,6 +1151,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
         }
       },350);
     } else if(contacts.size===2 && gesture.mode!=='drain') {
+      if(pendingFlip){clearTimeout(pendingFlip.timer);pendingFlip=null;}
       const [first]=contacts.values(),pairState=pair();
       const padDeg=(gesture.piece && (gesture.mode==='drag' || gesture.mode==='pending')) ? turnButtonAt(at) : 0;
       if(padDeg) {
@@ -1161,6 +1194,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     }
     if(f.travel>=12) clearHold();
     if((g.mode==='pending' || g.mode==='armed') && f.travel>=12) {
+      if(pendingFlip && pendingFlip.piece===g.piece){clearTimeout(pendingFlip.timer);pendingFlip=null;}
       if(selected && g.piece && g.piece.group!==selected.group) deselect();
       if(g.mode==='armed'){
         g.mode='peeling';g.target=toWorld(f.at).add(g.offset);gsap.killTweensOf(g.piece);
@@ -1192,16 +1226,16 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       const bounded=boundedShift(g.piece.group,0,0);translate(g.piece.group,bounded);g.pivot.add(bounded);
       g.angle=angle;restack();queueSave();
     } else if(g.mode==='selTwist' && selected){
-      const current=pair(),angle=current.angle;
+      // Rotation wins over pinch zoom: while a piece is selected, a
+      // two-finger gesture only turns it, never zooms the page at the
+      // same time.
+      const angle=pair().angle;
       const turn=Math.atan2(Math.sin(angle-g.angle),Math.cos(angle-g.angle));
       g.turned+=Math.abs(turn);
       rotateGroup(selected.group,g.pivot,turn);
       const bounded=boundedShift(selected.group,0,0);translate(selected.group,bounded);g.pivot.add(bounded);
       g.angle=angle;
-      view.zoom=clamp(g.zoom*current.dist/g.distance,.25,2.5);
-      const w=toWorld(current.mid);
-      view.x=rubber(view.x+g.anchor.x-w.x,limit('x'));view.y=rubber(view.y+g.anchor.y-w.y,limit('y'));
-      updateCamera();restack();queueSave();
+      restack();queueSave();
     } else if(g.mode==='pinch'){
       const current=pair();view.zoom=clamp(g.zoom*current.dist/g.distance,.25,2.5);
       const w=toWorld(current.mid);
@@ -1253,25 +1287,26 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     } else if(ev.type==='pointerup' && g.mode==='armed'){
       gsap.killTweensOf(g.piece);peel(g,true);
     } else if(ev.type==='pointerup' && g.mode==='pending' && f.piece && f.travel<12 && ev.timeStamp-f.time<300){
-      const now=ev.timeStamp;
-      if(selected && f.piece.group===selected.group){
-        flip(f.piece,f.down);
-      } else if(lastPieceTap && now-lastPieceTap.time<450 &&
-        (f.piece.group===lastPieceTap.group || Math.hypot(f.down.x-lastPieceTap.x,f.down.y-lastPieceTap.y)<110)){
-        // The first tap flips the piece away, so the second tap of a double
-        // tap often lands beside it: same group, or near the first tap.
-        lastPieceTap=null;select(f.piece);
+      // Never flip on the first tap of a possible double tap: the flip waits
+      // out the double-tap window, and a second tap on the same group
+      // selects it for rotation instead of flipping it.
+      if(pendingFlip && pendingFlip.group===f.piece.group){
+        clearTimeout(pendingFlip.timer);pendingFlip=null;select(f.piece);
       } else {
-        if(selected)deselect();
-        lastPieceTap={piece:f.piece,group:f.piece.group,time:now,x:f.down.x,y:f.down.y};
-        flip(f.piece,f.down);
+        firePendingFlip();
+        const piece=f.piece,at=f.down.clone();
+        const pending={piece,group:piece.group,at,timer:0};
+        const arm=()=>{
+          if(busy){pending.timer=setTimeout(arm,70);return;}
+          if(pendingFlip===pending)pendingFlip=null;
+          if(selected && piece.group!==selected.group)deselect();
+          flip(piece,at);
+        };
+        pending.timer=setTimeout(arm,250);
+        pendingFlip=pending;
       }
     } else if(ev.type==='pointerup' && g.mode==='pending' && !f.piece && f.travel<10 && ev.timeStamp-f.time<300){
       if(selected){deselect();lastTap=null;}
-      else if(lastPieceTap && ev.timeStamp-lastPieceTap.time<450 &&
-        Math.hypot(f.down.x-lastPieceTap.x,f.down.y-lastPieceTap.y)<110){
-        const piece=lastPieceTap.piece;lastPieceTap=null;select(piece);
-      }
       else {
         const now=ev.timeStamp;
         if(lastTap && now-lastTap.time<350 && Math.hypot(f.down.x-lastTap.x,f.down.y-lastTap.y)<48) {lastTap=null;toggleZoom(f.down);}
@@ -1299,7 +1334,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   function dispose(){
     if(closed)return;
     pauseClock();clearInterval(clockTimer);clearInterval(saveFallback);
-    finishTurn();stopPull(gesture);clearHold();clearMagnet();clearTimeout(saveTimer);closed=true;deselect();hideTurnPad();events.abort();cancelAnimationFrame(frame);
+    finishTurn();stopPull(gesture);clearHold();clearMagnet();clearTimeout(saveTimer);closed=true;clearTimeout(pendingFlip?.timer);pendingFlip=null;deselect();hideTurnPad();haloPulse?.kill();halo.geometry.dispose();halo.material.map.dispose();halo.material.dispose();scene.remove(halo);events.abort();cancelAnimationFrame(frame);
     deal.kill();busy?.kill();gsap.killTweensOf(view);
     for(const p of pieces){gsap.killTweensOf(p);p.mesh.geometry.dispose();}
     materials.forEach(m=>m.dispose());artTexture.dispose();backPrint.texture.dispose();seamPaper.dispose();floor.geometry.dispose();floorMaterial.dispose();backPaper.dispose();sun.shadow.dispose();
