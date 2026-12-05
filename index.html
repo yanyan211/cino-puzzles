@@ -1855,11 +1855,33 @@ function unlockSound(){
 function sound(type){
   if(!prefs.sound)return;
   const ac=audioContext;if(!ac || ac.state==='closed' || document.hidden)return;
-  const pop=type==='pop',t=ac.currentTime,osc=ac.createOscillator(),amp=ac.createGain();
-  osc.type=pop?'sine':'triangle';osc.frequency.setValueAtTime(pop?240:1380,t);
-  osc.frequency.exponentialRampToValueAtTime(pop?82:390,t+(pop ? .083 : .038));
-  amp.gain.setValueAtTime(.0001,t);amp.gain.exponentialRampToValueAtTime(pop ? .14 : .10,t+.002);
-  amp.gain.exponentialRampToValueAtTime(.0001,t+(pop ? .098 : .047));
+  const t=ac.currentTime;
+  if(type==='snap'){
+    // Wooden knock (chosen from the audition page): a low sine thump with a
+    // short low-passed noise knock layered on top.
+    const osc=ac.createOscillator(),amp=ac.createGain();
+    osc.type='sine';osc.frequency.setValueAtTime(200,t);
+    osc.frequency.exponentialRampToValueAtTime(95,t+.10);
+    amp.gain.setValueAtTime(.0001,t);amp.gain.exponentialRampToValueAtTime(.30,t+.003);
+    amp.gain.exponentialRampToValueAtTime(.0001,t+.105);
+    osc.connect(amp).connect(ac.destination);osc.start(t);osc.stop(t+.12);
+    osc.onended=()=>{osc.disconnect();amp.disconnect();};
+    const len=Math.max(1,Math.floor(ac.sampleRate*.05)),buf=ac.createBuffer(1,len,ac.sampleRate),data=buf.getChannelData(0);
+    for(let k=0;k<len;k++)data[k]=Math.random()*2-1;
+    const src=ac.createBufferSource();src.buffer=buf;
+    const filter=ac.createBiquadFilter();filter.type='lowpass';filter.frequency.value=900;
+    const namp=ac.createGain();
+    namp.gain.setValueAtTime(.0001,t);namp.gain.exponentialRampToValueAtTime(.11,t+.001);
+    namp.gain.exponentialRampToValueAtTime(.0001,t+.03);
+    src.connect(filter).connect(namp).connect(ac.destination);src.start(t);src.stop(t+.05);
+    src.onended=()=>{src.disconnect();filter.disconnect();namp.disconnect();};
+    return;
+  }
+  const osc=ac.createOscillator(),amp=ac.createGain();
+  osc.type='sine';osc.frequency.setValueAtTime(240,t);
+  osc.frequency.exponentialRampToValueAtTime(82,t+.083);
+  amp.gain.setValueAtTime(.0001,t);amp.gain.exponentialRampToValueAtTime(.14,t+.002);
+  amp.gain.exponentialRampToValueAtTime(.0001,t+.098);
   osc.connect(amp).connect(ac.destination);osc.start(t);osc.stop(t+.11);osc.onended=()=>{osc.disconnect();amp.disconnect();};
 }
 function pulse(ms){if(prefs.vibration)navigator.vibrate?.(ms);}
