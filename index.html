@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#f4f4f4">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cino Puzzles">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAACOklEQVR42u3cXU7DMBCFUWKxBD9n/+vKStgAVBWqE8+d870iVfk5npYSc8w5v6TfGi6B4BAcgkNwCA7BITgEh+AQHBIcgkNwCA7BITgEh+AQHIJDgkNwCA7BITgEh+AQHIJDcEhwCA7BITgEh+DQnn27BNd1/fWj8zw7X5mj87+afMECkb443mTRnEg7HP9g0ZbIIOPmV4AjU0Y3H4MMPlrjWHEvO/jwJZga41i3xOOHh8mhrjhWL+7s4WFyqCWOe5Z18PAwOQSH4BAcgkNwCA7BITj2755H+oIfHDQ51BXH6mWd/byxyaHGONYt7vhtCiaHeuNYscQ77G7qMjk+ey+b7Huzb+X5V9u2/L2yS29k9ghJxnHb+k4lkonjkbGfRyQNx+OfBpKIDDLyjgGOfe9KjI+Et5Vtb0b1t5hBhhGSiWP/q1/axyDDcabhqHXFi/rwJ3tl4ai4ECse83CVHXkIjuq/HNY6fp85FIEj42vpQmdhcqg+jqS/dlY5F5NDxXHkPdBb4oxMDlXGkboPYP/zMjkEh/JwZO8t2/zsTA7BITjUBUeHzew7n6PJITgEh+AQHIJDcAgOwSE4BIcEh+AQHIJDcAgOwSE4BIfgkOAQHIJDcAgOwSE4BIfgEBwSHIJDcAgOwSE4BIfgEByCQ3BIcAgOfaJjzukqyOQQHIJDcAgOwSE4BIfgEBwSHIJDcAgOwSE4BIfgEByCQ4JDcAgOwSE4BIfgEByCQ3AIDgkOwSE4BIfg0Ib9AGOfnBGiLSTIAAAAAElFTkSuQmCC">
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAACOklEQVR42u3cXU7DMBCFUWKxBD9n/+vKStgAVBWqE8+d870iVfk5npYSc8w5v6TfGi6B4BAcgkNwCA7BITgEh+AQHBIcgkNwCA7BITgEh+AQHIJDgkNwCA7BITgEh+AQHIJDcEhwCA7BITgEh+DQnn27BNd1/fWj8zw7X5mj87+afMECkb443mTRnEg7HP9g0ZbIIOPmV4AjU0Y3H4MMPlrjWHEvO/jwJZga41i3xOOHh8mhrjhWL+7s4WFyqCWOe5Z18PAwOQSH4BAcgkNwCA7BITj2755H+oIfHDQ51BXH6mWd/byxyaHGONYt7vhtCiaHeuNYscQ77G7qMjk+ey+b7Huzb+X5V9u2/L2yS29k9ghJxnHb+k4lkonjkbGfRyQNx+OfBpKIDDLyjgGOfe9KjI+Et5Vtb0b1t5hBhhGSiWP/q1/axyDDcabhqHXFi/rwJ3tl4ai4ECse83CVHXkIjuq/HNY6fp85FIEj42vpQmdhcqg+jqS/dlY5F5NDxXHkPdBb4oxMDlXGkboPYP/zMjkEh/JwZO8t2/zsTA7BITjUBUeHzew7n6PJITgEh+AQHIJDcAgOwSE4BIcEh+AQHIJDcAgOwSE4BIfgkOAQHIJDcAgOwSE4BIfgEBwSHIJDcAgOwSE4BIfgEByCQ3BIcAgOfaJjzukqyOQQHIJDcAgOwSE4BIfgEBwSHIJDcAgOwSE4BIfgEByCQ4JDcAgOwSE4BIfgEByCQ3AIDgkOwSE4BIfg0Ib9AGOfnBGiLSTIAAAAAElFTkSuQmCC">
 <title>Cino Puzzles</title>
 <style>
   :root {
@@ -227,7 +233,7 @@
 <dialog id="bindFileDialog" aria-labelledby="bindFileTitle"><h2 id="bindFileTitle">绑定存档文件</h2><button class="circle panel-close" data-close aria-label="关闭">×</button><div class="choices"><button data-bind-backup="new">新建存档文件</button><button data-bind-backup="existing">选取已有存档文件</button></div></dialog>
 <section id="table" aria-label="拼图工作区" hidden></section>
 <aside id="reference" data-size="small" aria-label="参考图" hidden><button id="refArt" aria-label="点击切换参考图大小，按住速览" aria-expanded="false"><img alt="完整参考图" draggable="false"></button><button id="refClose" aria-label="收起参考图">×</button></aside>
-<nav id="corner" aria-label="拼图菜单" hidden><button id="menu" aria-label="拼图菜单">菜单</button></nav>
+<nav id="corner" aria-label="拼图菜单" hidden><button type="button" id="frameAll" aria-label="显示全部拼片"></button><button id="menu" aria-label="拼图菜单">菜单</button></nav>
 <div id="turnPad" hidden><button id="turnLeft" aria-label="逆时针旋转所持拼图"></button><button id="turnRight" aria-label="顺时针旋转所持拼图"></button></div>
 <dialog id="options" aria-labelledby="optionTitle"><h2 id="optionTitle"></h2><button class="circle panel-close" data-close aria-label="关闭菜单"></button><div class="choices"></div></dialog>
 <div id="clock" aria-label="本局用时" hidden><span>00:00</span></div><div id="resultTime" role="status" hidden></div>
@@ -942,7 +948,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     const motion={u:0};
     let contacted=false;
     busy=gsap.to(motion,{u:1,duration:prefs.reduced?.085:.16,ease:prefs.reduced?'power2.out':'back.out(1.25)',onUpdate:()=>{
-      if(!contacted && motion.u>=.98){contacted=true;sound('snap');pulse(10);}
+      if(!contacted && motion.u>=.98){contacted=true;sound('snap');pulse(10);showHint('Snap','拼到一起了 · 长按团中的拼片再拖，可抠出单片');}
       for(const s of initial) {
         const point=s.pos.clone().rotateAround(pivot,angle*motion.u).addScaledVector(shift,motion.u);
         s.m.mesh.position.x=point.x;s.m.mesh.position.y=point.y;
@@ -1071,6 +1077,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       const g={mode:'pending',piece,offset,cx:view.x,cy:view.y,speed:0,last:ev.timeStamp};
       gesture=g;
       if(piece && ev.pointerType!=='mouse') showTurnPad(piece);
+      if(piece)showHint('Grab','轻点拼片翻面 · 按住时点右下角按钮旋转');
       if(right){
         g.mode='rightPending';
         if(piece){const pos=piece.mesh.position;g.pivot=v2(pos.x,pos.y);g.arm=w.sub(g.pivot);}
@@ -1274,6 +1281,21 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       updateCamera();
     },onComplete:()=>save()});
   }
+  function frameAll(){
+    if(!pieces.length)return;
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+    const r=Math.max(cellW,cellH)*.78;
+    for(const piece of pieces){const q=piece.mesh.position;
+      if(q.x-r<minX)minX=q.x-r; if(q.x+r>maxX)maxX=q.x+r;
+      if(q.y-r<minY)minY=q.y-r; if(q.y+r>maxY)maxY=q.y+r;}
+    const bw=maxX-minX,bh=maxY-minY;if(!(bw>0&&bh>0))return;
+    const zoom=clamp(Math.min(viewW/bw,viewH/bh)*.96,.25,1.6);
+    const limAt=(axis,z)=>Math.max(0,((axis==='x'?worldW:worldH)-(axis==='x'?viewW:viewH)/z)/2);
+    gsap.killTweensOf(view);
+    gsap.to(view,{x:clamp((minX+maxX)/2,-limAt('x',zoom),limAt('x',zoom)),
+      y:clamp((minY+maxY)/2,-limAt('y',zoom),limAt('y',zoom)),zoom,
+      duration:.55,ease:'power3.out',onUpdate:updateCamera,onComplete:()=>save()});
+  }
   // Turn buttons: while one touch holds a piece, a second finger taps a
   // large fixed button instead of having to land on the piece itself.
   const turnPad=$('#turnPad');
@@ -1379,7 +1401,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   listen(document,'visibilitychange',()=>{syncClock();if(document.hidden){flush();settleStorage();}});
   listen(window,'resize',()=>{if(!finishing){cancelGesture();resize();settleView();}placeClock();});
   invalidate();
-  return {art,difficulty,archive,flush,dispose,syncClock,pauseClock,
+  return {art,difficulty,archive,flush,dispose,syncClock,pauseClock,frameAll,
     applyQuality(){applyRenderQuality();invalidate();},
     applyMagnet(){magnetRadius={weak:.3,standard:.45,strong:.6}[prefs.magnet];},
     applyBackNumbers(){backPrintEnabled.value=prefs.backNumbers?1:0;invalidate();},applySeams(){if(!dealing)pieces.forEach(applyPieceSeam);invalidate();},get finishing(){return finishing;},
@@ -1600,7 +1622,7 @@ const saveFileName='第1018块拼图-存档.json';
 const filePickerTypes=[{description:'拼图存档 JSON',accept:{'application/json':['.json']}}];
 
 function backupKeys(){
-  return ['settings','introduced','records','lastArt','active','customIds',customImageKey,...customIds.map(id=>customImageKeyFor(id)),...gallery.arts.flatMap((_,id)=>[
+  return ['settings','introduced','hintView','hintGrab','hintSnap','records','lastArt','active','customIds',customImageKey,...customIds.map(id=>customImageKeyFor(id)),...gallery.arts.flatMap((_,id)=>[
     'art'+id,'lastLevel'+id,'completed'+id,...levels.map(([level])=>roundKey(id,level)),roundKey(id,'normal')+'.legacy'
   ]),...customProgressKeys()];
 }
@@ -1806,7 +1828,13 @@ function validateRound(s,id,level){
   return s;
 }
 let messageTimer=0,audioContext=null;
-function message(s){const el=$('#status');el.textContent=s;showSmall(el,true);clearTimeout(messageTimer);messageTimer=setTimeout(()=>showSmall(el,false),1800);}
+function message(s,ms=1800){const el=$('#status');el.textContent=s;showSmall(el,true);clearTimeout(messageTimer);messageTimer=setTimeout(()=>showSmall(el,false),ms);}
+function showHint(key,text){
+  if(readData('hint'+key))return;
+  storeData('hint'+key,true);
+  if(readData('hintView') && readData('hintGrab') && readData('hintSnap'))storeData('introduced',true);
+  message(text,3800);
+}
 function unlockSound(){
   if(!prefs.sound)return;
   try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
@@ -2012,7 +2040,7 @@ async function launch(id,difficulty,saved,animate=true,archive=!!saved?.archive,
     table.style.visibility='';showSmall($('#reference'),true);showSmall($('#corner'),true,.05);
     placeClock();showSmall($('#clock'),true,.10);
     gallery.transition=false;session.begin();
-    if(!readData('introduced')){storeData('introduced',true);showPanel($('#help'));}
+    if(!readData('hintView'))setTimeout(()=>{if(gallery.session===session)showHint('View','拖动空地平移视角 · 双指捏合或双击空地缩放');},900);
   }
   if(!animate || saved || rect.width===0){enter();return;}
   const overlay=flying(id,rect,artwork.src),wall=home,bounds=wall.getBoundingClientRect();
@@ -2112,6 +2140,7 @@ const iconPaths={
   rotate:'<path d="M20 10a8 8 0 1 0-1 8M20 4v6h-6"/>',
   peel:'<rect x="4" y="11" width="9" height="9" rx="2"/><path d="M12 4h6a2 2 0 0 1 2 2v6m-6-2 5-5"/>',
   zoom:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 10h6m-3-3v6"/>',
+  frame:'<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>',
   picture:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m4 17 5-5 4 4 4-6 3 3"/><circle cx="8" cy="8" r="1"/>'
 };
 function icon(name){return '<svg class="rounded-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+iconPaths[name]+'</svg>';}
@@ -2577,11 +2606,14 @@ function setupSettings(){
     ['flip','翻面','轻点或左键单击，拼片绕最近的边翻面。团中成员会带整团翻面。'],
     ['rotate','旋转','按住拼图时，点屏幕右下角的旋转按钮（点按 15°，按住连续转）；持片时另一指轻点空地也可转 15°；也可双指压住同片或同团拧转。电脑用悬停滚轮、右键拖动，或 Q / E（Shift 为 45°）。'],
     ['peel','吸附与抠片','慢拖对准凸凹边，松手扣合。长按团中一片再拖可抠出，直接松手会弹到空地；电脑用右键单击。'],
-    ['zoom','平移与缩放','拖动空地平移；双指捏合、空白处滚轮或 Ctrl＋滚轮缩放；双击空地可在原始与放大间切换。'],
+    ['zoom','平移与缩放','拖动空地平移；双指捏合、空白处滚轮或 Ctrl＋滚轮缩放；双击空地可在原始与放大间切换；点右上角全景按钮，一次看全所有拼片。'],
     ['picture','参考图三档','左上常驻。快速点一下锁定放大，再点或按 × 收起。按住约 0.2 秒居中速览，松手恢复。']
   ];
   $('#help .help-list').innerHTML=help.map(([i,title,body])=>'<li>'+icon(i)+'<div><b>'+title+'</b>'+body+'</div></li>').join('');
-  $('#helpButton').onclick=()=>showPanel($('#help'));
+  $('#helpButton').onclick=()=>{
+    for(const k of ['View','Grab','Snap'])storeData('hint'+k,true);
+    storeData('introduced',true);showPanel($('#help'));
+  };
   $('#clearButton').onclick=()=>showPanel($('#clearProgress'));
   $('#confirmClear').onclick=()=>{
     if(gallery.session){homePage();if(gallery.session)return;}
@@ -2621,6 +2653,8 @@ async function initGallery(){
   document.addEventListener('selectstart',e=>e.preventDefault());
   document.addEventListener('dragstart',e=>e.preventDefault());
   $('#menu').onclick=openMenu;
+  $('#frameAll').innerHTML=icon('frame');
+  $('#frameAll').onclick=()=>gallery.session?.frameAll();
   referenceUI=setupReference();
   $('#clock').insertAdjacentHTML('afterbegin',icon('clock'));
   for(const close of document.querySelectorAll('.panel-close,#refClose'))close.innerHTML=icon('close');
