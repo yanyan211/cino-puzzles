@@ -250,8 +250,8 @@
 <div id="clock" aria-label="本局用时" hidden><span>00:00</span></div><div id="resultTime" role="status" hidden></div><div id="finishBar" hidden><button type="button" id="finishSave">保存图片</button><button type="button" id="finishHome">返回主页</button></div>
 <div id="status" role="status" hidden></div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="three.min.js"></script>
+<script src="gsap.min.js"></script>
 <script>
 'use strict';
 const table = document.getElementById('table');
@@ -2068,7 +2068,7 @@ function buildLibrary(){
     if(id===plusArtId){
       card.innerHTML=icon('plus');card.setAttribute('aria-label','导入自定义拼图');
     }else if(art){
-      const img=document.createElement('img');img.src=art.src;img.alt='';img.loading='lazy';img.decoding='async';card.append(img);
+      const img=document.createElement('img');img.src=art.thumb||art.src;img.alt='';img.loading='lazy';img.decoding='async';card.append(img);
       const done=!!readData('completed'+id);
       const hasSave=levels.some(([level])=>!!readRound(id,level));
       if(done||hasSave){const b=document.createElement('span');b.className='lib-badge';b.textContent=done?'已完成':'有存档';card.append(b);}
@@ -2231,7 +2231,12 @@ function setupCarousel(){
       const {button}=card;
       if(card.artId!==id || card.art!==art){
         card.artId=id;card.art=art;button.dataset.art=id;
-        if(art)card.img.src=art.src;else card.img.removeAttribute('src');
+        if(art){card.img.src=art.src;
+          if(!(card.img.complete&&card.img.naturalWidth)){card.img.style.opacity='0';
+            const show=()=>{card.img.style.opacity='';};
+            card.img.addEventListener('load',show,{once:true});card.img.addEventListener('error',show,{once:true});}
+          else card.img.style.opacity='';
+        }else card.img.removeAttribute('src');
         card.img.hidden=!art;card.seams.toggleAttribute('hidden',!art);card.plus.toggleAttribute('hidden',!!art);
         button.toggleAttribute('data-empty',!art);button.toggleAttribute('data-custom',id>=customArtId);
         button.style.setProperty('--ratio',artRatio(id));
@@ -2680,7 +2685,7 @@ async function initGallery(){
   // Photos live as separate files next to this page and load on demand:
   // the carousel only renders the cards around the centre, and opening a
   // puzzle or the library fetches just the pictures it shows.
-  gallery.arts=artFiles.map(([file,w,h])=>({src:file,ratio:w/h}));
+  gallery.arts=artFiles.map(([file,w,h])=>({src:file,thumb:'t-'+file,ratio:w/h}));
   if(window.__bootStep)__bootStep(86,'图库清单就绪');
   $('#carousel').style.setProperty('--card-fit',(100/Math.max(...gallery.arts.map(art=>art.ratio)))+'vw');
   await initStorage();Object.assign(prefs,readData('settings'));
