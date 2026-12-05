@@ -183,9 +183,6 @@
   #reference[data-size="peek"] {--picture-width:min(78vmin,calc(min(78vmin,100dvh - 104px) * var(--art-ratio,1)));left:calc((100% - var(--picture-width))/2);top:calc((100% - var(--picture-width)/var(--art-ratio,1))/2)}
   #refArt {position:absolute;inset:0;border:0;padding:4px;border-radius:inherit;overflow:hidden;background:transparent;touch-action:none;cursor:zoom-in}
   #refArt img {pointer-events:none;border-radius:15px}
-  #refClose {display:none;position:absolute;right:5px;top:5px;width:32px;height:32px;border:1px solid var(--line);background:var(--white);border-radius:50%;font-size:22px;line-height:1}
-  #reference[data-size="locked"] #refClose {display:grid;place-items:center}
-  #refClose .rounded-icon {width:18px;height:18px}
   #corner {position:absolute;z-index:2;display:flex;gap:3px;padding:3px;align-items:center;top:max(16px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));background:var(--white);border:0;border-radius:var(--pill);box-shadow:var(--shadow)}
   #corner button {display:flex;align-items:center;justify-content:center;gap:6px;padding:0 11px;min-height:37px;border:0;border-radius:var(--pill);background:none;font-size:13px;font-weight:630}
   #corner .rounded-icon {width:17px;height:17px}
@@ -243,7 +240,7 @@
 <dialog id="restoreProgress" aria-labelledby="restoreTitle"><h2 id="restoreTitle">恢复存档？</h2><p>文件里的进度、最佳用时和设置将替换当前数据。</p><div class="confirm-row"><button data-close>取消</button><button id="confirmRestore" class="danger">确认恢复</button></div></dialog>
 <dialog id="bindFileDialog" aria-labelledby="bindFileTitle"><h2 id="bindFileTitle">绑定存档文件</h2><button class="circle panel-close" data-close aria-label="关闭">×</button><div class="choices"><button data-bind-backup="new">新建存档文件</button><button data-bind-backup="existing">选取已有存档文件</button></div></dialog>
 <section id="table" aria-label="拼图工作区" hidden></section>
-<aside id="reference" data-size="small" aria-label="参考图" hidden><button id="refArt" aria-label="点击切换参考图大小，按住速览" aria-expanded="false"><img alt="完整参考图" draggable="false"></button><button id="refClose" aria-label="收起参考图">×</button></aside>
+<aside id="reference" data-size="small" aria-label="参考图" hidden><button id="refArt" aria-label="点击切换参考图大小，按住速览" aria-expanded="false"><img alt="完整参考图" draggable="false"></button></aside>
 <nav id="corner" aria-label="拼图菜单" hidden><button type="button" id="frameAll" aria-label="显示全部拼片"></button><button id="menu" aria-label="拼图菜单">菜单</button></nav>
 <div id="turnPad" hidden><button id="turnLeft" aria-label="逆时针旋转所持拼图"></button><button id="turnRight" aria-label="顺时针旋转所持拼图"></button></div>
 <dialog id="options" aria-labelledby="optionTitle"><h2 id="optionTitle"></h2><button class="circle panel-close" data-close aria-label="关闭菜单"></button><div class="choices"></div></dialog>
@@ -2140,7 +2137,7 @@ function openMenu(){
 }
 let referenceUI;
 function setupReference(){
-  const frame=$('#reference'),art=$('#refArt'),close=$('#refClose');
+  const frame=$('#reference'),art=$('#refArt');
   let locked=false,press=null,timer=0;
   function display(mode,animate=true){
     const before=frame.getBoundingClientRect();
@@ -2171,7 +2168,6 @@ function setupReference(){
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture'])art.addEventListener(type,release);
   art.addEventListener('click',ev=>{if(ev.detail===0 && !ev.pointerType && !gallery.session?.finishing)toggle();});
-  close.onclick=()=>{locked=false;display('small');art.focus({preventScroll:true});};
   window.addEventListener('blur',()=>{if(press){clearTimeout(timer);press=null;display(locked?'locked':'small',false);}});
   return {reset};
 }
@@ -2743,7 +2739,7 @@ async function initGallery(){
   $('#finishHome').onclick=()=>{const f=finishAction;finishAction=null;f?.flyHome();};
   referenceUI=setupReference();
   $('#clock').insertAdjacentHTML('afterbegin',icon('clock'));
-  for(const close of document.querySelectorAll('.panel-close,#refClose'))close.innerHTML=icon('close');
+  for(const close of document.querySelectorAll('.panel-close'))close.innerHTML=icon('close');
   for(const d of document.querySelectorAll('dialog')){
     d.addEventListener('cancel',e=>{e.preventDefault();closePanel(d);});
     d.addEventListener('close',()=>gallery.session?.syncClock());
