@@ -1164,7 +1164,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       const bounded=boundedShift(g.piece.group,0,0);translate(g.piece.group,bounded);g.pivot.add(bounded);
       g.angle=angle;restack();queueSave();
     } else if(g.mode==='pinch'){
-      const current=pair();view.zoom=clamp(g.zoom*current.dist/g.distance,.6,2.5);
+      const current=pair();view.zoom=clamp(g.zoom*current.dist/g.distance,.25,2.5);
       const w=toWorld(current.mid);
       view.x=rubber(view.x+g.anchor.x-w.x,limit('x'));view.y=rubber(view.y+g.anchor.y-w.y,limit('y'));
       updateCamera();queueSave();
@@ -1383,7 +1383,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       }
     }else{
       gsap.killTweensOf(view);
-      const anchor=toWorld(at);view.zoom=clamp(view.zoom*Math.exp(-clamp(pixels,-320,320)*.0018),.6,2.5);
+      const anchor=toWorld(at);view.zoom=clamp(view.zoom*Math.exp(-clamp(pixels,-320,320)*.0018),.25,2.5);
       const w=toWorld(at);view.x=clamp(view.x+anchor.x-w.x,-limit('x'),limit('x'));
       view.y=clamp(view.y+anchor.y-w.y,-limit('y'),limit('y'));updateCamera();queueSave();
     }
@@ -1809,7 +1809,7 @@ function readRound(id,level,archive=false){
 function validateRound(s,id,level){
   if(!s || s.version!==1 || !validId(id) || s.art!==id || s.difficulty!==level || !validLevel(level))return null;
   if(s.elapsedMs!==undefined && (!Number.isSafeInteger(s.elapsedMs)||s.elapsedMs<0))return null;
-  if(s.view!==undefined && (!s.view || ![s.view.x,s.view.y,s.view.zoom].every(Number.isFinite)||s.view.zoom<.6||s.view.zoom>2.5))return null;
+  if(s.view!==undefined && (!s.view || ![s.view.x,s.view.y,s.view.zoom].every(Number.isFinite)||s.view.zoom<.25||s.view.zoom>2.5))return null;
   if(s.world!==undefined && (!Array.isArray(s.world)||s.world.length!==2||!s.world.every(v=>Number.isFinite(v)&&v>0)))return null;
   if(!Array.isArray(s.poses))return null;
   const hasGrid=['cols','rows','count','crop'].some(k=>Object.hasOwn(s,k));
