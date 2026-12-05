@@ -1283,7 +1283,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     for(const type of ['pointerup','pointercancel','pointerleave']) listen(btn,type,stopTurnRepeat);
     listen(btn,'contextmenu',ev=>ev.preventDefault());
   }
-  const TURN_LEFT_DEG=-15,TURN_RIGHT_DEG=15;
+  const TURN_LEFT_DEG=15,TURN_RIGHT_DEG=-15;
   bindTurn($('#turnLeft'),TURN_LEFT_DEG);
   bindTurn($('#turnRight'),TURN_RIGHT_DEG);
   // Some browsers deliver a second touch to the element the gesture
