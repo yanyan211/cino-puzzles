@@ -1029,6 +1029,24 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
 
   const contacts=new Map();
   let gesture={mode:'idle'};
+  let selected=null,lastPieceTap=null;
+  function groupCentre(group){
+    const c=v2(0,0);for(const m of group)c.add(v2(m.mesh.position.x,m.mesh.position.y));
+    return c.divideScalar(group.length);
+  }
+  function select(piece){
+    if(selected && selected.group===piece.group){deselect();return;}
+    deselect();
+    selected=piece;promote(piece);liftGroup(piece,.18,.15);pulse(10);
+    turnTarget=piece;clearTimeout(turnShowTimer);
+    if(turnPad.hidden){turnPad.hidden=false;gsap.fromTo(turnPad,{scale:.8,opacity:0},{scale:1,opacity:1,duration:.18,ease:'back.out(2)',overwrite:true});}
+    showHint('Select','已选中：双指在任意位置旋转 · 点任意处结束');
+  }
+  function deselect(){
+    if(!selected)return;
+    const piece=selected;selected=null;liftGroup(piece,0,.13);
+    if(turnTarget===piece){turnTarget=null;turnPad.hidden=true;}
+  }
   function pair() {
     const [a,b]=contacts.values();
     const dx=b.at.x-a.at.x,dy=a.at.y-b.at.y;
@@ -1072,6 +1090,10 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   }
   function pointerDown(ev) {
     const right=ev.pointerType==='mouse' && ev.button===2;
+    // A fresh touch fast-forwards a running flip/snap animation instead of
+    // being swallowed by it; double-tap selection depends on the second tap
+    // landing while the first tap's flip is still playing.
+    if(busy && !finishing && !dealing && !contacts.size)busy.progress(1);
     if((ev.button!==0 && !right) || contacts.has(ev.pointerId) || finishing || busy || dealing)return;
     finishTurn();wheelBurst=null;stopPull(gesture);
     ev.preventDefault();unlockSound();clearHold();clearMagnet();
@@ -1104,10 +1126,15 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
         gesture={mode:'btnTurn',piece:held,btnId:ev.pointerId,dir:padDeg};
         turnStep(held,padDeg);
         startBtnRepeat(padDeg,held);
-      } else if(!piece && gesture.piece && (gesture.mode==='drag' || gesture.mode==='pending')) {
+      } else if(!piece && gesture.piece && (gesture.mode==='drag' || gesture.mode==='pending') &&
+        !(selected && gesture.piece.group===selected.group)) {
         // Holding a piece: a second finger landing on empty ground is a
         // turn tap, not the start of a pinch zoom.
         gesture={mode:'tapTurn',piece:gesture.piece,tapId:ev.pointerId,tapTime:ev.timeStamp};
+      } else if(selected && (gesture.mode==='pending' || gesture.mode==='drag') &&
+        (!gesture.piece || gesture.piece.group===selected.group) && (!piece || piece.group===selected.group)) {
+        gesture={mode:'selTwist',piece:selected,angle:pairState.angle,pivot:groupCentre(selected.group),
+          zoom:view.zoom,distance:pairState.dist,anchor:toWorld(pairState.mid),turned:0};
       } else {
         releaseHeld();
         if(piece && first.piece?.group===piece.group && hit(first.at)?.group===piece.group) {
@@ -1134,6 +1161,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     }
     if(f.travel>=12) clearHold();
     if((g.mode==='pending' || g.mode==='armed') && f.travel>=12) {
+      if(selected && g.piece && g.piece.group!==selected.group) deselect();
       if(g.mode==='armed'){
         g.mode='peeling';g.target=toWorld(f.at).add(g.offset);gsap.killTweensOf(g.piece);
         peel(g,false);
@@ -1163,6 +1191,17 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       rotateGroup(g.piece.group,g.pivot,turn);
       const bounded=boundedShift(g.piece.group,0,0);translate(g.piece.group,bounded);g.pivot.add(bounded);
       g.angle=angle;restack();queueSave();
+    } else if(g.mode==='selTwist' && selected){
+      const current=pair(),angle=current.angle;
+      const turn=Math.atan2(Math.sin(angle-g.angle),Math.cos(angle-g.angle));
+      g.turned+=Math.abs(turn);
+      rotateGroup(selected.group,g.pivot,turn);
+      const bounded=boundedShift(selected.group,0,0);translate(selected.group,bounded);g.pivot.add(bounded);
+      g.angle=angle;
+      view.zoom=clamp(g.zoom*current.dist/g.distance,.25,2.5);
+      const w=toWorld(current.mid);
+      view.x=rubber(view.x+g.anchor.x-w.x,limit('x'));view.y=rubber(view.y+g.anchor.y-w.y,limit('y'));
+      updateCamera();restack();queueSave();
     } else if(g.mode==='pinch'){
       const current=pair();view.zoom=clamp(g.zoom*current.dist/g.distance,.25,2.5);
       const w=toWorld(current.mid);
@@ -1192,6 +1231,18 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
       }
       save();return;
     }
+    if(gesture.mode==='selTwist') {
+      const g=gesture;
+      contacts.delete(ev.pointerId);
+      if(!busy && g.turned>Math.PI/90 && selected) snap(selected);
+      const rest=[...contacts.values()][0];
+      if(rest && rest.piece && selected && rest.piece.group===selected.group) {
+        const w=toWorld(rest.at),c=rest.piece.mesh.position;
+        gesture={mode:'drag',piece:rest.piece,offset:v2(c.x-w.x,c.y-w.y),cx:view.x,cy:view.y,speed:0,last:ev.timeStamp};
+      } else gesture={mode:contacts.size?'drain':'idle'};
+      if(!contacts.size)settleView();
+      save();return;
+    }
     finishTurn();
     if(ev.type==='pointerup') pointerMove(ev);
     clearMagnet();
@@ -1202,11 +1253,30 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     } else if(ev.type==='pointerup' && g.mode==='armed'){
       gsap.killTweensOf(g.piece);peel(g,true);
     } else if(ev.type==='pointerup' && g.mode==='pending' && f.piece && f.travel<12 && ev.timeStamp-f.time<300){
-      flip(f.piece,f.down);
-    } else if(ev.type==='pointerup' && g.mode==='pending' && !f.piece && f.travel<10 && ev.timeStamp-f.time<300){
       const now=ev.timeStamp;
-      if(lastTap && now-lastTap.time<350 && Math.hypot(f.down.x-lastTap.x,f.down.y-lastTap.y)<48) {lastTap=null;toggleZoom(f.down);}
-      else lastTap={time:now,x:f.down.x,y:f.down.y};
+      if(selected && f.piece.group===selected.group){
+        flip(f.piece,f.down);
+      } else if(lastPieceTap && now-lastPieceTap.time<450 &&
+        (f.piece.group===lastPieceTap.group || Math.hypot(f.down.x-lastPieceTap.x,f.down.y-lastPieceTap.y)<110)){
+        // The first tap flips the piece away, so the second tap of a double
+        // tap often lands beside it: same group, or near the first tap.
+        lastPieceTap=null;select(f.piece);
+      } else {
+        if(selected)deselect();
+        lastPieceTap={piece:f.piece,group:f.piece.group,time:now,x:f.down.x,y:f.down.y};
+        flip(f.piece,f.down);
+      }
+    } else if(ev.type==='pointerup' && g.mode==='pending' && !f.piece && f.travel<10 && ev.timeStamp-f.time<300){
+      if(selected){deselect();lastTap=null;}
+      else if(lastPieceTap && ev.timeStamp-lastPieceTap.time<450 &&
+        Math.hypot(f.down.x-lastPieceTap.x,f.down.y-lastPieceTap.y)<110){
+        const piece=lastPieceTap.piece;lastPieceTap=null;select(piece);
+      }
+      else {
+        const now=ev.timeStamp;
+        if(lastTap && now-lastTap.time<350 && Math.hypot(f.down.x-lastTap.x,f.down.y-lastTap.y)<48) {lastTap=null;toggleZoom(f.down);}
+        else lastTap={time:now,x:f.down.x,y:f.down.y};
+      }
     } else if(ev.type==='pointerup' && !busy &&
       ((g.mode==='drag' && (g.speed<=680 || ev.timeStamp-g.last>=65)) ||
        (g.mode==='twist' && g.turned>Math.PI/90)) && snap(g.piece)) {
@@ -1229,7 +1299,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
   function dispose(){
     if(closed)return;
     pauseClock();clearInterval(clockTimer);clearInterval(saveFallback);
-    finishTurn();stopPull(gesture);clearHold();clearMagnet();clearTimeout(saveTimer);closed=true;hideTurnPad();events.abort();cancelAnimationFrame(frame);
+    finishTurn();stopPull(gesture);clearHold();clearMagnet();clearTimeout(saveTimer);closed=true;deselect();hideTurnPad();events.abort();cancelAnimationFrame(frame);
     deal.kill();busy?.kill();gsap.killTweensOf(view);
     for(const p of pieces){gsap.killTweensOf(p);p.mesh.geometry.dispose();}
     materials.forEach(m=>m.dispose());artTexture.dispose();backPrint.texture.dispose();seamPaper.dispose();floor.geometry.dispose();floorMaterial.dispose();backPaper.dispose();sun.shadow.dispose();
@@ -1239,7 +1309,7 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     if(finishing)return;
     pauseClock();clearTimeout(saveTimer);finishing=true;recordTime(art,difficulty,elapsedMs);writeRound(art,difficulty,null,archive);
     $('#resultTime').textContent='拼图完成 · '+durationText(elapsedMs);showSmall($('#resultTime'),true);
-    showSmall($('#clock'),false);referenceUI.reset();showSmall($('#reference'),false);closePanel($('#options'));clearHold();contacts.clear();gesture={mode:'idle'};hideTurnPad();showSmall($('#corner'),false);
+    showSmall($('#clock'),false);referenceUI.reset();showSmall($('#reference'),false);closePanel($('#options'));clearHold();contacts.clear();gesture={mode:'idle'};deselect();hideTurnPad();showSmall($('#corner'),false);
     const q0=pieces[0].mesh.quaternion.clone(),centre=v3();
     for(const p of pieces){gsap.killTweensOf(p);centre.add(p.mesh.position);}
     centre.divideScalar(count);
@@ -1316,12 +1386,12 @@ function startTable(art,difficulty,saved,artwork,grid,ratio,archive=false,restar
     turnShowTimer=setTimeout(()=>{if(turnTarget && turnPad.hidden){turnPad.hidden=false;gsap.fromTo(turnPad,{scale:.8,opacity:0},{scale:1,opacity:1,duration:.18,ease:'back.out(2)',overwrite:true});}},150);
   }
   function stopTurnRepeat(){clearTimeout(turnDelay);clearInterval(turnRepeat);turnDelay=turnRepeat=0;}
-  function hideTurnPad(){turnTarget=null;clearTimeout(turnShowTimer);stopTurnRepeat();stopBtnRepeat();turnPad.hidden=true;}
+  function hideTurnPad(){if(selected && turnTarget===selected)return;turnTarget=null;clearTimeout(turnShowTimer);stopTurnRepeat();stopBtnRepeat();turnPad.hidden=true;}
   function bindTurn(btn,degrees){
     listen(btn,'pointerdown',ev=>{
       ev.preventDefault();ev.stopPropagation();
       const piece=turnTarget;
-      if(!piece || busy || finishing || dealing || ['armed','peeling','twist','pinch'].includes(gesture.mode))return;
+      if(!piece || busy || finishing || dealing || ['armed','peeling','twist','pinch','selTwist'].includes(gesture.mode))return;
       turnStep(piece,degrees);
       stopTurnRepeat();
       turnDelay=setTimeout(()=>{turnRepeat=setInterval(()=>{if(turnTarget && !busy)turnStep(turnTarget,degrees);},150);},400);
@@ -2114,14 +2184,22 @@ function showFinished(id,from,src){
   const node=flying(id,from,src),picture=node.querySelector('img');picture.style.opacity=0;
   const shine=document.createElement('i');shine.className='glint';node.append(shine);
   gallery.transition=true;
+  // With real or faint seams the finish page keeps the assembled pieces
+  // themselves (they already carry the seam gaps of the mode the player
+  // chose); only the seamless mode reveals the clean picture on top. The
+  // clean picture fades in as it flies home, where the card cover is the
+  // clean picture anyway.
+  const seamed=prefs.seams!=='none';
   const flyHome=()=>{
     showSmall($('#finishBar'),false);homePage(true);
+    picture.style.opacity=1;
     const target=carouselUI.cover(),r=target.getBoundingClientRect();
     const mount=target.closest('.mount');mount.style.visibility='hidden';
     flyTo(node,from,r,.52,()=>{mount.style.visibility='';gallery.transition=false;});
   };
   gsap.timeline().to(shine,{left:'130%',duration:.78,ease:'sine.inOut'},.12).call(()=>{
-    picture.style.opacity=1;storeData('completed'+id,true);
+    if(!seamed)picture.style.opacity=1;
+    storeData('completed'+id,true);
     finishAction={id,src,flyHome};showSmall($('#finishBar'),true,.15);
   });
 }
